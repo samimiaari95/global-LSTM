@@ -86,6 +86,32 @@ def spatial_axes(ax, borders, extent):
     ax.set_aspect(1 / np.cos(np.deg2rad((south + north) / 2)))
 
 
+def plot_observation_locations(output, wells, pixels, location_map):
+    assigned = wells.drop_duplicates(["y", "x"])
+    evaluated = pd.MultiIndex.from_arrays(pixels.T, names=["y", "x"])
+    grid_cells = pd.MultiIndex.from_frame(assigned[["y", "x"]])
+    if not evaluated.isin(grid_cells).all():
+        raise ValueError("Some evaluated cells have no eligible observation well")
+    valid = grid_cells.isin(evaluated)
+    borders, extent = location_map
+    fig, axes = plt.subplots(1, 2, figsize=(12, 5.5), constrained_layout=True)
+    for ax in axes:
+        spatial_axes(ax, borders, extent)
+        ax.set(xlabel="Longitude (°E)", ylabel="Latitude (°N)")
+    axes[0].scatter(wells.longitude, wells.latitude, s=7, alpha=.7, linewidths=0, color="#165e91")
+    axes[0].set_title(f"Point observation wells ({len(wells):,})")
+    for mask, color, label in (
+        (valid, "#165e91", "Valid cells"),
+        (~valid, "#ae4120", "Invalid cells"),
+    ):
+        cells = assigned.loc[mask]
+        axes[1].scatter(cells.grid_longitude, cells.grid_latitude, marker="s",
+                        s=9, linewidths=0, color=color, label=f"{label} ({len(cells):,})")
+    axes[1].set_title(f"Assigned ERA5-Land cells ({len(assigned):,})")
+    axes[1].legend(loc="lower left", markerscale=2, fontsize=9)
+    save(fig, output / "well_locations_and_grid_cells.png")
+
+
 def cell_location(ax, row, context):
     borders, extent = context
     spatial_axes(ax, borders, extent)

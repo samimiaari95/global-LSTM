@@ -16,6 +16,7 @@ GRID = (
     / "ERA5land_swvl3_199601.nc"
 )
 OUTPUT = INPUTS / "localobservations" / "wtd_anomalies_era5land_0p1deg.nc"
+OBSERVATION_ROOT = ROOT.parent / "Groundwater_Observations"
 SOURCES = {
     "England": "England_GW_data/england_gw_monthly_wells",
     "GEMS-GER": "GEMS-GER_data/gems_ger_monthly_wells",
@@ -54,12 +55,12 @@ def nearest_cell(lat, lon, grid_lat_rad, grid_lon_rad):
     return (y, x), float(distance_km)
 
 
-def select_wells(root, latitude, longitude):
+def observation_wells(root, latitude, longitude):
+    """Yield each well with finite anomalies and its nearest grid cell."""
     grid_lat_rad, grid_lon_rad = np.deg2rad(latitude), np.deg2rad(longitude)
     lon_mid = (longitude.min() + longitude.max()) / 2
     lat_bounds = (latitude.min() - 0.05, latitude.max() + 0.05)
     lon_bounds = (longitude.min() - 0.05, longitude.max() + 0.05)
-    winners, candidates = {}, Counter()
     for source, folder in SOURCES.items():
         paths = sorted((root / folder).glob("[!_.]*.csv"))
         if not paths:
@@ -88,15 +89,21 @@ def select_wells(root, latitude, longitude):
                 raise ValueError(f"Invalid or repeated anomaly month in {path}")
             series = pd.Series(valid["wtd_a"].to_numpy(), index=months)
             cell, distance = nearest_cell(lat, grid_lon, grid_lat_rad, grid_lon_rad)
-            candidates[cell] += 1
             counts["eligible"] += 1
             # Distance ranks first. Source and file stem resolve exact ties.
             rank = (distance, source, path.stem)
-            if cell not in winners or rank < winners[cell][0]:
-                winners[cell] = (rank, lat, lon, series)
+            yield cell, (rank, lat, lon, series)
         print(f"{source}: {len(paths):,} wells read, {counts['eligible']:,} eligible, "
               f"{counts['outside grid']} outside grid, {counts['no anomalies']} without anomalies",
               flush=True)
+
+
+def select_wells(root, latitude, longitude):
+    winners, candidates = {}, Counter()
+    for cell, well in observation_wells(root, latitude, longitude):
+        candidates[cell] += 1
+        if cell not in winners or well[0] < winners[cell][0]:
+            winners[cell] = well
     if not winners:
         raise ValueError("No wells with finite anomalies inside the ERA5-Land domain.")
     return winners, candidates
@@ -193,7 +200,7 @@ def write_netcdf(path, grid_path, latitude, longitude, winners, candidates):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--observations", type=Path, default=ROOT.parent / "Groundwater_Observations")
+    parser.add_argument("--observations", type=Path, default=OBSERVATION_ROOT)
     parser.add_argument("--grid", type=Path, default=GRID)
     parser.add_argument("--output", type=Path, default=OUTPUT)
     args = parser.parse_args()

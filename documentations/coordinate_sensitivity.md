@@ -53,11 +53,18 @@ All four scenarios use the CONUSmonthly observation reference. For each of the 7
 
 The evaluator averages daily forecasts within each month. For each member and observation cell, it calculates calendar-month z-scores relative to that series' own 2020–2024 climatology with population standard deviation. The ensemble anomaly is the equal-weight mean of the 100 member anomalies. It uses one cell-month mask requiring finite observed and ensemble anomalies in all four scenarios. For each metric, the boxplots and deltas use the same cells with defined scores in every scenario. KGE follows the existing monthly convention with a bias ratio of one for zero-mean anomalies.
 
-The evaluation writes Pearson correlation, RMSE, MAE, KGE and NSE by cell, along with each metric's paired scenario-minus-A0 change. It also writes the RMSE between the ensemble anomaly time series and A0 on the common mask. The summary gives medians, quartiles, IQR widths and cell counts. Boxplots share the scale within each metric, and the spatial panels share the CONUS extent and a symmetric, zero-centered color scale within each metric. The representative series share axis limits and use the cells nearest the 10th, 50th and 90th empirical percentiles of the A3-versus-A0 prediction anomaly RMSE.
+The evaluation writes Pearson correlation, RMSE, MAE, KGE and NSE by cell, along with each metric's paired scenario-minus-A0 change. It also writes the RMSE between the ensemble anomaly time series and A0 on the common mask. The summary gives medians, quartiles, IQR widths and cell counts. Boxplots and spatial maps show RMSE, Pearson correlation, KGE and NSE. The boxplots share the scale within each metric, and the spatial panels share the CONUS extent and a symmetric, zero-centered color scale within each metric. The representative series share axis limits and use the cells nearest the 10th, 50th and 90th empirical percentiles of the A3-versus-A0 prediction anomaly RMSE.
+
+The evaluation also saves one monthly anomaly figure per grid cell in `evaluation/timeseries/`. Each figure shows the nearest NWIS well, the four scenario means on the common evaluation mask, and a CONUS map marking the original grid cell center. To add these figures to an existing evaluation from its saved NetCDF, run:
+
+```bash
+bash scripts/coordinate_sensitivity/evaluate.sh --timeseries-only
+```
 
 Preflight established that CONUS longitudes are outside the pooled training range at every cell, while most CONUS latitudes lie within it. Use the paired score changes to assess predictive accuracy and the anomaly RMSE and representative traces to assess how much the modeled dynamics change. Small changes in skill can coexist with large changes in the predicted anomalies.
 
 - [Per-cell metrics and changes](../outputs/coordinate_sensitivity/evaluation/cell_metrics_and_changes.csv)
 - [Summary table](../outputs/coordinate_sensitivity/evaluation/metric_summary.csv)
 - [Figures](../outputs/coordinate_sensitivity/evaluation/figures/)
+- [Per-cell time series](../outputs/coordinate_sensitivity/evaluation/timeseries/)
 - [Run results and interpretation](../outputs/coordinate_sensitivity/evaluation/results.md)

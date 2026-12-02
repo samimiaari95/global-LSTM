@@ -8,7 +8,6 @@ ensemble prediction and evaluation over CONUS and Europe.
 ```text
 LSTM_model/
   conusmonthly/       Monthly CONUS workflow and common CONUS input preparation
-  conusdaily/         Daily CONUS evaluation and instantaneous-forcing experiment
   europe/             European inputs, training, validation, and observation evaluation
   statistics_maps/    European gridded ensemble prediction and postprocessing
   model/              Model configuration and shared ensemble inference
@@ -52,8 +51,7 @@ these assets beside European member predictions under
 | Project | Guide |
 | --- | --- |
 | CONUSmonthly | [Preparation, prediction, and evaluation](documentations/conusmonthly_pipeline.md) |
-| CONUSdaily | [Daily evaluation and prediction](documentations/conusdaily_pipeline.md) |
-| Europe | [Native ERA5-Land inputs](documentations/era5land_ensemble_inputs.md) and [EUR11 observation postprocessing](documentations/era5land_observation_postprocessing.md) |
+| Europe | [Native ERA5-Land inputs](documentations/era5land_ensemble_inputs.md) and [Native ERA5-Land observation evaluation](documentations/era5land_observation_postprocessing.md) |
 | Statistics maps | [Preprocessing, distributed prediction, and map output](documentations/statisticsmapinstructions.md) |
 
 For the European EUR11 workflow, `python main.py --ERA5inputs` prepares

@@ -13,11 +13,10 @@ from LSTM_model.conusmonthly.conus_observations import (
     MONTHLY_END, MONTHLY_GRID, MONTHLY_START, monthly_wtd, nearest_wells, read_sites,
 )
 from LSTM_model.utils.observation_evaluation import (
-    MEMBERS, METRICS, country_borders, figures, metrics, rank_histogram, save, spatial_axes,
+    MEMBERS, METRICS, country_borders, figures, metrics, plot_observation_locations, rank_histogram,
 )
 from LSTM_model.model.predict_era5land_observations import validate_prepared_inputs
 
-import matplotlib.pyplot as plt
 from shapely.geometry import box
 
 MONTHLY_OUTPUTS = Path("outputs/CONUSmonthly")
@@ -98,26 +97,7 @@ def aggregate_predictions(prepared, predictions, dates, periods, starts, counts,
 def observation_locations(output, prepared, pixels, location_map):
     mapping = prepared.parent / "well_era5land_cells.csv"
     wells = read_sites(mapping if mapping.is_file() else prepared / "stations_with_static.csv")
-    assigned = wells.drop_duplicates(["y", "x"])
-    evaluated = pd.MultiIndex.from_arrays(pixels.T, names=["y", "x"])
-    valid = pd.MultiIndex.from_frame(assigned[["y", "x"]]).isin(evaluated)
-    borders, extent = location_map
-    fig, axes = plt.subplots(1, 2, figsize=(12, 5.5), constrained_layout=True)
-    for ax in axes:
-        spatial_axes(ax, borders, extent)
-        ax.set(xlabel="Longitude (°E)", ylabel="Latitude (°N)")
-    axes[0].scatter(wells.longitude, wells.latitude, s=7, alpha=.7, linewidths=0, color="#165e91")
-    axes[0].set_title(f"Point observation wells ({len(wells):,})")
-    for mask, color, label in (
-        (valid, "#165e91", "Valid cells"),
-        (~valid, "#ae4120", "Invalid cells"),
-    ):
-        cells = assigned.loc[mask]
-        axes[1].scatter(cells.grid_longitude, cells.grid_latitude, marker="s",
-                        s=9, linewidths=0, color=color, label=f"{label} ({len(cells):,})")
-    axes[1].set_title(f"Assigned ERA5-Land cells ({len(assigned):,})")
-    axes[1].legend(loc="lower left", markerscale=2, fontsize=9)
-    save(fig, output / "well_locations_and_grid_cells.png")
+    plot_observation_locations(output, wells, pixels, location_map)
 
 
 def evaluate(prepared, predictions, output, plot_cells=None):

@@ -16,6 +16,7 @@ Results go under `outputs/EU_74_-48_69_20/era5land_arco_1996_2012/observation_an
 - Member IDs 0–99 each supply a `daily_wtd.npy` array and matching JSON in `outputs/EU_74_-48_69_20/era5land_arco_1996_2012/predictions/member_NNN/`. The sidecars identify the native ERA5-Land grid, prediction dates, and ordered cell indices. A missing member, incompatible metadata, or nonfinite daily output stops the run.
 - `inputs/EU_74_-48_69_20/era5land_arco_1996_2012/prepared/` supplies the dates, ordered row and column indices, and preprocessing metadata. Override these directories with `--prepared-directory` and `--predictions-directory`.
 - The observation source is the native-grid NetCDF named in `preprocessing.json`. The script uses the same latitude and longitude indices as the predictions, aligns observations by year and month, and uses the exact grid coordinates for maps. Each evaluated cell has one selected well and 204 monthly observations. The 12 cells excluded during forcing preparation are outside the evaluation.
+- The coverage map also reads individual monthly well CSVs from the sibling `Groundwater_Observations/` directory. Use `--observations PATH` if those source folders are stored elsewhere.
 
 ## Calculation
 
@@ -40,7 +41,7 @@ Results go under `outputs/EU_74_-48_69_20/era5land_arco_1996_2012/observation_an
 | `statistics_vs_metrics.png` | One point per scored cell in each panel. Rows give the performance metric on the vertical axis. Columns give ensemble variance, IQR, pairwise r, mean ensemble SD and MAD on the horizontal axis. The NSE and KGE rows omit points below −1 and −1.41 respectively. CSVs and other plots use the full scores. |
 | `paired_anomalies.png` | Global observed-versus-ensemble-mean density, with logarithmically colored cell-month counts, predictive R² and a 1:1 reference. |
 | `example_series.png` | Three example series selected by cell RMSE rank, each with a locator map. |
-| `well_locations_and_grid_cells.png` | The selected observation wells for evaluated cells and their assigned native ERA5-Land grid centers. |
+| `well_locations_and_grid_cells.png` | All point wells with finite anomalies in every evaluation month, alongside their assigned native ERA5-Land cell centers. The legend distinguishes evaluated cells from excluded cells. |
 | `rank_histogram.png` | One pooled histogram over all cell-months with finite observations and all 100 member anomalies. It has 101 ranks, from 0 to 100, and a uniform-count reference. Exact ties use uniform random ranks among the possible tied positions with a fixed seed. |
 
 The default run generates both individual PNGs for **every** selected cell. To inspect selected examples more quickly, append e.g. `--plot-cells 0 174 800`. This limits only the two per-cell figure folders. All summary figures, scores and monthly outputs still use the full ensemble and all cells.

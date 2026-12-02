@@ -9,7 +9,6 @@ from pathlib import Path
 
 import matplotlib
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 from netCDF4 import Dataset, num2date
 import numpy as np
 import pandas as pd
@@ -20,7 +19,10 @@ PROJECT = Path(__file__).resolve().parents[2]
 if __package__ in (None, ""):
     sys.path.insert(0, str(PROJECT))
 from LSTM_model.utils.observation_evaluation import (
-    MEMBERS, METRICS, country_borders, figures, metrics, rank_histogram, save, spatial_axes,
+    MEMBERS, METRICS, country_borders, figures, metrics, plot_observation_locations, rank_histogram,
+)
+from LSTM_model.europe.map_era5land_observations import (
+    OBSERVATION_ROOT, observation_wells, read_grid,
 )
 from LSTM_model.model.config import INPUTPATH
 from LSTM_model.model.predict_era5land_observations import (
@@ -60,8 +62,6 @@ def read_observations(meta, pixels, months):
         well_index = ds["well_index"][:].filled(-1)[y, x]
         if np.any(well_index < 0) or len(np.unique(well_index)) != len(pixels):
             raise ValueError("Each prediction cell must have one distinct selected well")
-        wells = pd.DataFrame(dict(longitude=ds["well_longitude"][:][well_index],
-                                  latitude=ds["well_latitude"][:][well_index]))
         # Read only the observation tiles needed for the predicted cells.
         _, tile_y, tile_x = field.chunking()
         tiles = defaultdict(list)
@@ -74,7 +74,7 @@ def read_observations(meta, pixels, months):
             obs[:, columns] = block[:, y[columns] - y0, x[columns] - x0].filled(np.nan)
     if not np.isfinite(obs).all():
         raise ValueError("Prepared observation cells must have complete monthly anomalies")
-    return obs, cells, wells
+    return obs, cells
 
 
 def aggregate(prepared, predictions, grid_shape, dates, starts, counts, ncell):
@@ -117,26 +117,29 @@ def aggregate(prepared, predictions, grid_shape, dates, starts, counts, ncell):
     return total_raw / MEMBERS, mean, np.sqrt(np.maximum(m2, 0) / (MEMBERS - 1)), members
 
 
-def observation_locations(out, wells, cells):
-    longitude = np.concatenate([wells.longitude, cells.longitude])
-    latitude = np.concatenate([wells.latitude, cells.latitude])
-    extent = (longitude.min()-2, latitude.min()-1, longitude.max()+2, latitude.max()+1)
-    borders = country_borders(box(*extent))
-    fig, axes = plt.subplots(1, 2, figsize=(11, 5.5), constrained_layout=True)
-    for ax, points, title in [
-        (axes[0], wells, f"Selected wells ({len(wells):,})"),
-        (axes[1], cells, f"ERA5-Land grid cells ({len(cells):,})"),
-    ]:
-        spatial_axes(ax, borders, extent)
-        ax.scatter(points.longitude, points.latitude, s=5, alpha=.65, linewidths=0, color="#165e91")
-        ax.set(title=title, xlabel="Longitude (°E)", ylabel="Latitude (°N)")
-    save(fig, out / "well_locations_and_grid_cells.png")
+def observation_locations(out, observations, grid, pixels, months):
+    latitude, longitude = read_grid(grid)
+    wells = pd.DataFrame.from_records(
+        ((y, x, lat, lon, latitude[y], longitude[x])
+         for (y, x), (_, lat, lon, series) in observation_wells(observations, latitude, longitude)
+         if months.isin(series.index).all()),
+        columns=["y", "x", "latitude", "longitude", "grid_latitude", "grid_longitude"],
+    )
+    if wells.empty:
+        raise ValueError(f"No wells in {observations} have complete anomalies for the evaluation period")
+    longitudes = wells[["longitude", "grid_longitude"]].to_numpy()
+    latitudes = wells[["latitude", "grid_latitude"]].to_numpy()
+    extent = (longitudes.min() - 2, latitudes.min() - 1,
+              longitudes.max() + 2, latitudes.max() + 1)
+    plot_observation_locations(out, wells, pixels, (country_borders(box(*extent)), extent))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prepared-directory", type=Path, default=PREP)
     parser.add_argument("--predictions-directory", type=Path, default=NATIVE_EUROPE_OUTPUT)
+    parser.add_argument("--observations", type=Path, default=OBSERVATION_ROOT,
+                        help="Directory containing the source monthly well CSVs for the coverage map")
     parser.add_argument("--output", type=Path, help="New results directory within global-TL")
     parser.add_argument("--plot-cells", type=int, nargs="+", help="Render individual PNGs only for these cell IDs (default: all). Summary outputs always use all cells.")
     args = parser.parse_args()
@@ -158,20 +161,21 @@ def main():
     dates = pd.DatetimeIndex(np.load(prepared / "target_dates.npy", allow_pickle=False))
     _, starts, counts = np.unique(dates.to_period("M").asi8, return_index=True, return_counts=True)
     months = dates[starts].to_period("M")
-    obs, cells, wells = read_observations(meta, pixels, months)
+    obs, cells = read_observations(meta, pixels, months)
     static = np.load(prepared / "static_features.npy", allow_pickle=False)
     np.testing.assert_array_equal(static[-2:].T, cells[["longitude", "latitude"]].to_numpy(np.float32))
     out.parent.mkdir(exist_ok=True, parents=True)
     with tempfile.TemporaryDirectory(dir=out.parent) as workspace:
         scratch = Path(workspace)
+        result = scratch / "results"
+        result.mkdir()
+        observation_locations(result, args.observations, Path(meta["observation_file"]), pixels, months)
         print(f"Reading {MEMBERS} members for {len(pixels)} cells", flush=True)
         raw, pred, spread, members = aggregate(prepared, predictions, meta["grid_shape"],
                                                dates, starts, counts, len(pixels))
         cells = cells.join(metrics(obs, pred, spread, members))
         if not cells.paired_months.sum():
             raise ValueError("No matched finite anomalies")
-        result = scratch / "results"
-        result.mkdir()
         cells.index.name = "cell"
         cells.to_csv(result / "cell_metrics.csv")
         cells[METRICS].describe().T.to_csv(result / "metric_summary.csv", index_label="metric")
@@ -187,7 +191,6 @@ def main():
                         grid=NATIVE_EUROPE_GRID, predictions_directory=str(predictions),
                         anomaly_baseline="Member-specific calendar-month z-score, 1996–2012, ddof=0")
         ds.to_netcdf(result / "monthly_series.nc", engine="scipy")
-        observation_locations(result, wells, cells)
         rank_histogram(result, obs, members)
         extent = (cells.longitude.min()-2, cells.latitude.min()-1,
                   cells.longitude.max()+2, cells.latitude.max()+1)
