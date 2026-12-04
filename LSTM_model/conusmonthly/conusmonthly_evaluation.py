@@ -22,13 +22,6 @@ from shapely.geometry import box
 MONTHLY_OUTPUTS = Path("outputs/CONUSmonthly")
 MAP_EXTENT = (-126, 23, -65, 51)
 MAP_OPTIONS = {"full": MAP_EXTENT, "zoom": None, "full_title": ""}
-SCATTER_METRICS = ("RMSE", "Pearson_r", "NSE", "KGE")
-SCATTER_STATISTICS = {
-    "Ensemble_variance": r"$\overline{\mathrm{EV}}$",
-    "IQR": r"$\overline{\mathrm{IQR}}$",
-    "Pairwise_r": "Pairwise r",
-    "MAD": "MAD",
-}
 
 
 def anomalies(values, periods):
@@ -164,8 +157,7 @@ def evaluate(prepared, predictions, output, plot_cells=None):
         rank_histogram(result, obs.astype(members.dtype, copy=False), members)
         figures(result, cells, periods, obs, pred, members, indices,
                 map_options=MAP_OPTIONS, location_map=location_map,
-                value_label="WTD anomalies", series_label="WTD anomalies",
-                scatter_metrics=SCATTER_METRICS, scatter_statistics=SCATTER_STATISTICS)
+                value_label="WTD anomalies", series_label="WTD anomalies")
         del members
         result.rename(output)
     print(f"Saved {ncell} cells and {int(cells.paired_months.sum())} paired cell-months to {output}")

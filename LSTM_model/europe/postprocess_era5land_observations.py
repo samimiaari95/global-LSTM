@@ -32,6 +32,7 @@ from LSTM_model.model.predict_era5land_observations import (
 PREP = Path(INPUTPATH) / "era5land_arco_1996_2012" / "prepared"
 EVALUATION = NATIVE_EUROPE_OUTPUT.parent / "observation_anomalies"
 EU_ZOOM = (-6.5, 43.85, 19.5, 56.25)
+EU_MAP_OPTIONS = {"zoom": EU_ZOOM, "metric_titles": False}
 EU_SCATTER_LIMITS = {"NSE": -1, "KGE": -1.41}
 
 
@@ -197,7 +198,7 @@ def main():
         location_map = (country_borders(box(*extent)), extent)
         print(f"Rendering individual figures for {len(indices):,} cells", flush=True)
         figures(result, cells, months, obs, pred, members, indices,
-                map_options={"zoom": EU_ZOOM, "zoom_title": "England and central Europe"},
+                map_options=EU_MAP_OPTIONS,
                 scatter_minimums=EU_SCATTER_LIMITS, location_map=location_map,
                 value_label="WTD anomalies", series_label="WTD anomalies")
         result.rename(out)

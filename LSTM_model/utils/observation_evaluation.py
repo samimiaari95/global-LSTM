@@ -18,7 +18,16 @@ from LSTM_model.utils.utils import utilities
 PROJECT = Path(__file__).resolve().parents[2]
 MEMBERS = 100
 METRICS = ["RMSE", "MAE", "Pearson_r", "NSE", "KGE"]
+METRIC_LABELS = {key: key for key in METRICS}
+METRIC_LABELS["Pearson_r"] = "Pearson correlation"
 STATS = ["Ensemble_variance", "IQR", "Pairwise_r", "Ensemble_SD", "MAD"]
+SCATTER_METRICS = ("RMSE", "Pearson_r", "NSE", "KGE")
+SCATTER_STATISTICS = {
+    "Ensemble_variance": r"$\overline{\mathrm{EV}}$",
+    "IQR": r"$\overline{\mathrm{IQR}}$",
+    "Pairwise_r": "Pairwise r",
+    "MAD": "MAD",
+}
 
 
 def prediction_r2(observed, predicted):
@@ -150,7 +159,8 @@ def rank_histogram(out, obs, members):
 
 
 def maps(out, cells, *, full=None, zoom=(-6.5, 41.0, 17.5, 56.25),
-         zoom_title="England and western–central Europe", full_title="Full study area"):
+         zoom_title="England and western–central Europe", full_title="Full study area",
+         metric_titles=True):
     x, y = cells.longitude, cells.latitude
     full = full or (x.min()-2, y.min()-1, x.max()+2, y.max()+1)
     bounds = box(*full) if zoom is None else box(*full).union(box(*zoom)).envelope
@@ -174,17 +184,21 @@ def maps(out, cells, *, full=None, zoom=(-6.5, 41.0, 17.5, 56.25),
         return points
 
     folder = out / "metric_maps"
-    folder.mkdir()
+    folder.mkdir(exist_ok=True)
+    metric_full_title = full_title if metric_titles else ""
+    metric_zoom_title = zoom_title if metric_titles else ""
     for key in METRICS:
         if zoom is None:
             fig, axes = plt.subplots(figsize=(9, 5), constrained_layout=True)
-            points = draw(axes, key, full, full_title)
+            points = draw(axes, key, full, metric_full_title)
         else:
             fig, axes = plt.subplots(1, 2, figsize=(12, 6), constrained_layout=True)
-            draw(axes[0], key, full, full_title)
-            points = draw(axes[1], key, zoom, zoom_title)
-        fig.colorbar(points, ax=axes, shrink=.7, label=key, extend="both")
-        fig.suptitle(key)
+            draw(axes[0], key, full, metric_full_title)
+            points = draw(axes[1], key, zoom, metric_zoom_title)
+        label = METRIC_LABELS[key]
+        fig.colorbar(points, ax=axes, shrink=.7, label=label, extend="both")
+        if metric_titles:
+            fig.suptitle(label)
         save(fig, folder / f"{key}.png")
 
     fig, axes = plt.subplots(2, 2, figsize=(9, 8), constrained_layout=True)
@@ -213,6 +227,24 @@ def plot_members(ax, dates, members):
     lines[0].set_label("Individual members")
 
 
+def plot_cell_timeseries(path, row, dates, obs, pred, members, *, title,
+                         series_label, location_map):
+    fig, ax = plt.subplots(figsize=(9, 3.4))
+    fig.subplots_adjust(top=.78, bottom=.18)
+    if location_map is not None:
+        fig.subplots_adjust(right=.77)
+        cell_location(fig.add_axes([.79, .19, .19, .56]), row, location_map)
+    plot_members(ax, dates, members)
+    ax.plot(dates, obs, label="Observation", color="#165e91", lw=1.3)
+    ax.plot(dates, pred, label="Ensemble mean", color="#ae4120", lw=1.4)
+    ax.legend(loc="upper center", bbox_to_anchor=(.5, -.10), ncol=3, frameon=False)
+    ax.set_ylabel(series_label)
+    ax.set_title("    ".join(f"{METRIC_LABELS[key]} {number(row[key])}" for key in METRICS),
+                 fontsize=9)
+    fig.suptitle(title)
+    save(fig, path, dpi=110)
+
+
 def cell_figures(out, cells, dates, obs, pred, members, indices, *,
                  value_label="standardized anomaly", location_map=None, series_label=None):
     series_label = series_label or ("Std. anomaly" if value_label == "standardized anomaly" else value_label)
@@ -224,20 +256,8 @@ def cell_figures(out, cells, dates, obs, pred, members, indices, *,
         row = cells.loc[i]
         name = f"cell_{i:04d}.png"
         title = f"Cell {i}   ({row.latitude:.2f}°, {row.longitude:.2f}°)"
-        fig, ax = plt.subplots(figsize=(9, 3.4))
-        fig.subplots_adjust(top=.78, bottom=.18)
-        if location_map is not None:
-            fig.subplots_adjust(right=.77)
-            cell_location(fig.add_axes([.79, .19, .19, .56]), row, location_map)
-        plot_members(ax, dates, members[i])
-        ax.plot(dates, obs[:, i], label="Observation", color="#165e91", lw=1.3)
-        ax.plot(dates, pred[:, i], label="Ensemble mean", color="#ae4120", lw=1.4)
-        ax.legend(loc="upper center", bbox_to_anchor=(.5, -.10), ncol=3, frameon=False)
-        ax.set_ylabel(series_label)
-        ax.set_title("    ".join(f"{key} {number(row[key])}" for key in METRICS),
-                     fontsize=9)
-        fig.suptitle(title)
-        save(fig, ts / name, dpi=110)
+        plot_cell_timeseries(ts / name, row, dates, obs[:, i], pred[:, i], members[i],
+                             title=title, series_label=series_label, location_map=location_map)
 
         paired = np.isfinite(obs[:, i]) & np.isfinite(pred[:, i])
         fig, ax = plt.subplots(figsize=(5, 4.3))
@@ -251,10 +271,10 @@ def cell_figures(out, cells, dates, obs, pred, members, indices, *,
         save(fig, scatter / name, dpi=110)
 
 
-def statistics_vs_metrics(out, cells, *, metric_names=METRICS, statistic_labels=None,
+def statistics_vs_metrics(out, cells, *, metric_names=SCATTER_METRICS,
+                          statistic_labels=SCATTER_STATISTICS,
                           scatter_minimums=None):
     scatter_minimums = scatter_minimums or {}
-    statistic_labels = statistic_labels or {stat: stat.replace("_", " ") for stat in STATS}
     fig, axes = plt.subplots(len(metric_names), len(statistic_labels),
                              figsize=(3.2 * len(statistic_labels), 2.8 * len(metric_names)),
                              constrained_layout=True, squeeze=False)
@@ -265,28 +285,30 @@ def statistics_vs_metrics(out, cells, *, metric_names=METRICS, statistic_labels=
             if minimum is not None:
                 pairs = pairs.loc[pairs[key] >= minimum]
             ax.scatter(pairs[stat], pairs[key], s=3, alpha=.35)
-            ax.set(xlabel=label, ylabel=key)
+            ax.set(xlabel=label, ylabel=METRIC_LABELS[key])
             if minimum is not None:
                 ax.set_ylim(minimum, 1.02)
     save(fig, out / "statistics_vs_metrics.png")
 
 
-def figures(out, cells, periods, obs, pred, members, indices, *, map_options=None,
-            value_label="standardized anomaly", scatter_minimums=None, location_map=None,
-            series_label=None, scatter_metrics=METRICS, scatter_statistics=None):
-    maps(out, cells, **(map_options or {}))
+def metric_cdfs(out, cells):
     fig, axes = plt.subplots(2, 3, figsize=(11, 6), constrained_layout=True)
     for ax, key in zip(axes.flat, METRICS):
         v = np.sort(cells[key].dropna())
         fraction = np.arange(1, len(v)+1) / max(len(v), 1)
         ax.step(v, fraction, where="post")
-        ax.set(xlabel=key, ylabel="Fraction of cells", ylim=(0, 1.02))
+        ax.set(xlabel=METRIC_LABELS[key], ylabel="Fraction of cells", ylim=(0, 1.02))
     for ax in axes.flat[len(METRICS):]:
         ax.remove()
     save(fig, out / "metric_cdfs.png")
 
-    statistics_vs_metrics(out, cells, metric_names=scatter_metrics, statistic_labels=scatter_statistics,
-                          scatter_minimums=scatter_minimums)
+
+def figures(out, cells, periods, obs, pred, members, indices, *, map_options=None,
+            value_label="standardized anomaly", scatter_minimums=None, location_map=None,
+            series_label=None):
+    maps(out, cells, **(map_options or {}))
+    metric_cdfs(out, cells)
+    statistics_vs_metrics(out, cells, scatter_minimums=scatter_minimums)
 
     fig, ax = plt.subplots(figsize=(6, 5), constrained_layout=True)
     paired = np.isfinite(obs) & np.isfinite(pred)

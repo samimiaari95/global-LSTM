@@ -17,15 +17,11 @@ from LSTM_model.coordinate_sensitivity.prepare import (
     RUN, SCENARIOS, STATIC, baseline_inputs, static_row, verify,
 )
 from LSTM_model.utils.observation_evaluation import (
-    METRICS, cell_location, country_borders, metrics, save, spatial_axes,
+    METRICS, METRIC_LABELS, cell_location, country_borders, metrics, save, spatial_axes,
 )
 
 import matplotlib.pyplot as plt
 
-LABELS = {
-    "RMSE": "RMSE",
-    "Pearson_r": "Pearson correlation", "NSE": "NSE", "KGE": "KGE",
-}
 PLOT_METRICS = ("RMSE", "Pearson_r", "KGE", "NSE")
 SCENARIO_LABELS = {"A0": "Baseline", "A1": "Longitude", "A2": "Latitude", "A3": "Both"}
 COLORS = ("#242424", "#2677a8", "#d18700", "#8d3c8f")
@@ -63,13 +59,14 @@ def summarize(table):
 
 def plot_boxplots(output, table):
     fig, axes = plt.subplots(2, 2, figsize=(10, 7), constrained_layout=True)
-    for ax, metric in zip(axes.flat, PLOT_METRICS, strict=True):
+    for ax, metric, panel in zip(axes.flat, PLOT_METRICS, "abcd", strict=True):
         boxes = ax.boxplot([table.loc[scenario, metric].dropna() for scenario in SCENARIOS],
                            patch_artist=True, showfliers=False)
         for patch, color in zip(boxes["boxes"], COLORS, strict=True):
             patch.set_facecolor(color)
             patch.set_alpha(.55)
-        ax.set(xticks=range(1, 5), xticklabels=list(SCENARIOS), ylabel=LABELS[metric])
+        ax.set(xticks=range(1, 5), xticklabels=list(SCENARIOS), ylabel=METRIC_LABELS[metric])
+        ax.set_title(f"({panel})", loc="left", fontweight="bold")
         ax.grid(axis="y", alpha=.25)
         if metric == "Pearson_r":
             ax.set_ylim(-1, 1)
@@ -91,7 +88,7 @@ def plot_changes(output, table, metric, borders):
         ax.set(title=f"{scenario} − A0  ({SCENARIO_LABELS[scenario]})",
                xlabel="Longitude (degrees east)")
     axes[0].set_ylabel("Latitude (degrees north)")
-    fig.colorbar(points, ax=axes, label=f"Change in {LABELS[metric]}")
+    fig.colorbar(points, ax=axes, label=f"Change in {METRIC_LABELS[metric]}")
     save(fig, output / f"delta_{metric}.png")
 
 
